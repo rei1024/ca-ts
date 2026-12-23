@@ -211,6 +211,12 @@ export function parseGridParameter(str: string): GridParameter | null {
       );
     }
 
+    const rawShift = hShift != null
+      ? { edge: "horizontal" as const, amount: Number(hShift) }
+      : vShift != null
+      ? { edge: "vertical" as const, amount: Number(vShift) }
+      : null;
+
     return {
       size: {
         width,
@@ -218,12 +224,7 @@ export function parseGridParameter(str: string): GridParameter | null {
       },
       topology: {
         type: topology,
-        shift: hShift != null || vShift != null
-          ? {
-            edge: hShift != null ? "horizontal" : "vertical",
-            amount: hShift != null ? Number(hShift) : Number(vShift),
-          }
-          : null,
+        shift: rawShift != null && rawShift.amount !== 0 ? rawShift : null,
       },
     };
   }
@@ -284,14 +285,13 @@ export function parseGridParameter(str: string): GridParameter | null {
       );
     }
 
-    const shiftAmount = hShift != null || vShift != null
-      ? (
-        Number(hShift ?? vShift)
-      )
+    const rawShiftAmount = hShift != null || vShift != null
+      ? Number(hShift ?? vShift)
       : null;
+    const hasNonZeroShift = rawShiftAmount != null && rawShiftAmount !== 0;
 
     // Check even dimension for shift
-    if (shiftAmount != null) {
+    if (hasNonZeroShift) {
       if (hTwisted && width % 2 !== 0) {
         throw new ParseRuleError(
           "Shift on a horizontally twisted Klein bottle (K<w>*) requires the width to be even.",
@@ -307,7 +307,7 @@ export function parseGridParameter(str: string): GridParameter | null {
       }
     }
 
-    // Golly treats all Klein bottle shifts as +1 (if present).
+    // Golly treats any non-zero Klein bottle shift as +1.
     return {
       size: {
         width,
@@ -316,7 +316,7 @@ export function parseGridParameter(str: string): GridParameter | null {
       topology: {
         type: topology,
         twisted: hTwisted != null ? "horizontal" : "vertical",
-        shift: shiftAmount != null ? 1 : null,
+        shift: hasNonZeroShift ? 1 : null,
       },
     };
   }

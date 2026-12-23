@@ -1,3 +1,16 @@
+## Unreleased
+
+### Added
+
+- Support `symmetries:permute` in `resolveTable`.
+
+### Fixed
+
+- Validate `n_states` is an integer in `2..=256`.
+- Reject unbound output variables and variables declared after transitions in
+  `resolveTable`.
+- Support tabs and multiple spaces in `@NAMES` and `var` lines.
+
 ## [0.3.0] - 2025-10-07
 
 ### Changed

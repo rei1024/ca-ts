@@ -26,6 +26,18 @@ Deno.test("parseRule Life", () => {
     },
   });
 
+  assertEquals(parseRule("Life:T30,20"), {
+    type: "outer-totalistic",
+    transition: {
+      birth: [3],
+      survive: [2, 3],
+    },
+    gridParameter: {
+      size: { width: 30, height: 20 },
+      topology: { type: "T", shift: null },
+    },
+  });
+
   assertThrows(() => {
     parseRule("NoLife");
   });

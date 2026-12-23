@@ -77,12 +77,11 @@ function parseNames(
     if (trimmedLine.length === 0 || trimmedLine.startsWith("#")) {
       continue;
     }
-    const array = trimmedLine.split(" ");
-    const numberString = array[0];
-    if (numberString !== undefined && /^\d+$/.test(numberString)) {
-      const number = Number(numberString);
+    const match = trimmedLine.match(/^(\d+)(?:\s+(.*))?$/);
+    if (match !== null) {
+      const number = Number(match[1]);
       if (0 <= number && number < numberOfStates) {
-        names[number] = array.slice(1).join(" ");
+        names[number] = match[2] ?? "";
       }
     }
   }
