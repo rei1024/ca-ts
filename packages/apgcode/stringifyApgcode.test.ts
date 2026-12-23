@@ -19,7 +19,9 @@ function assertBack(apgcode: string) {
 
 Deno.test("stringifyApgcode", () => {
   const testCases = [
+    "xs0_0",
     "xs4_33",
+    "xp2_7",
     "xq4_27deee6",
   ];
   for (const testCase of testCases) {

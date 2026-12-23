@@ -1,3 +1,12 @@
+## [0.16.3] - 2026-12-23
+
+### Fixed
+
+- Resolve rule aliases before `:grid` bounded grid suffixes (e.g.
+  `Life:T30,20`).
+- Treat `+0`/`-0` shifts on Klein bottle (`K`) and Torus (`T`) bounded grids as
+  no shift (`null`).
+
 ## [0.16.2] - 2025-11-07
 
 ### Changed

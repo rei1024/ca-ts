@@ -139,3 +139,46 @@ Deno.test("parseExtendedWechslerFormat Error space", () => {
     parseExtendedWechslerFormat("3 3");
   }, ApgcodeParseError);
 });
+
+Deno.test("parseApgcode multi-digit and oscillator vs spaceship", () => {
+  const blinker = parseApgcode("xp2_7");
+  assertEquals(blinker.type, "oscillator");
+  if (blinker.type === "oscillator") {
+    assertEquals(blinker.period, 2);
+    assertEquals(blinker.cells.length, 3);
+  }
+
+  const pentadecathlon = parseApgcode("xp15_4r4z4r4");
+  assertEquals(pentadecathlon.type, "oscillator");
+  if (pentadecathlon.type === "oscillator") {
+    assertEquals(pentadecathlon.period, 15);
+  }
+
+  const eater = parseApgcode("xs12_g8o653z11");
+  assertEquals(eater.type, "still-life");
+  if (eater.type === "still-life") {
+    assertEquals(eater.population, 12);
+    assertEquals(eater.cells.length, 12);
+  }
+
+  const empty = parseApgcode("xs0_0");
+  assertEquals(empty, { type: "still-life", population: 0, cells: [] });
+});
+
+Deno.test("parseApgcode validation errors", () => {
+  for (
+    const invalid of [
+      "xs4_",
+      "xs4",
+      "xs5_33",
+      "xs+_33",
+      "xp0_7",
+      "xq0_153",
+      "over",
+    ]
+  ) {
+    assertThrows(() => {
+      parseApgcode(invalid);
+    }, ApgcodeParseError);
+  }
+});

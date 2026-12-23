@@ -9,6 +9,13 @@ const map = new Map([
 ]);
 
 export function alias(ruleString: string): string {
+  const colonIndex = ruleString.indexOf(":");
+  if (colonIndex !== -1) {
+    const rulePart = ruleString.slice(0, colonIndex).trim();
+    const gridPart = ruleString.slice(colonIndex);
+    const item = map.get(rulePart.toLowerCase());
+    return item !== undefined ? item + gridPart : ruleString;
+  }
   const item = map.get(ruleString.toLowerCase());
   return item ?? ruleString;
 }

@@ -31,11 +31,24 @@ export function resolveTable(lines: RuleTableLine[]): TransitionMap {
   ) {
     throw new Error("Missing required fields in table");
   }
+  if (!Number.isInteger(nStates) || nStates < 2 || nStates > 256) {
+    throw new Error(`n_states must be between 2 and 256, got ${nStates}`);
+  }
 
-  const variableResolvedTransitions = resolveVariableTransition(
-    variables,
-    transitions,
-  ).map((transition) => {
+  // Enforce Golly `@TABLE` rule: variables must be defined before transitions that use them.
+  const variableMap = new Map<string, Variable>();
+  const rawVariableResolved: Transition[] = [];
+  for (const line of lines) {
+    if (line.type === "variable") {
+      registerVariable(variableMap, line.variable);
+    } else if (line.type === "transition") {
+      rawVariableResolved.push(
+        ...expandSingleTransition(variableMap, line.transition),
+      );
+    }
+  }
+
+  const variableResolvedTransitions = rawVariableResolved.map((transition) => {
     const condition = transition.condition.map((part) => {
       if (/^[0-9]+$/.test(part)) {
         return Number(part);
@@ -88,6 +101,21 @@ export function resolveTable(lines: RuleTableLine[]): TransitionMap {
     return transitionToMap(variableResolvedTransitions);
   }
 
+  if (symmetries === "permute") {
+    const symmetryResolved: { condition: number[]; to: number }[] = [];
+    for (const x of variableResolvedTransitions) {
+      const center = x.condition[0]!;
+      const neighbors = x.condition.slice(1).sort((a, b) => a - b);
+      do {
+        symmetryResolved.push({
+          condition: [center, ...neighbors],
+          to: x.to,
+        });
+      } while (nextPermutation(neighbors));
+    }
+    return transitionToMap(symmetryResolved);
+  }
+
   if (neighborhood !== "Moore") {
     throw new Error("TODO");
   }
@@ -111,33 +139,110 @@ export function resolveTable(lines: RuleTableLine[]): TransitionMap {
 type Variable = (RuleTableLine & { type: "variable" })["variable"];
 type Transition = (RuleTableLine & { type: "transition" })["transition"];
 
+function registerVariable(
+  variableMap: Map<string, Variable>,
+  variable: Variable,
+): void {
+  const { name, values } = variable;
+  if (variableMap.has(name)) {
+    throw new Error(`Duplicate variable name: ${name}`);
+  }
+
+  const expandedValues: string[] = values.flatMap((value) => {
+    if (/^[0-9]+$/.test(value)) {
+      return value;
+    } else {
+      const resolvedValues = variableMap.get(value);
+      if (resolvedValues === undefined) {
+        throw new Error(`Variable not found: ${value}`);
+      }
+      return resolvedValues.values;
+    }
+  });
+
+  variableMap.set(name, {
+    name,
+    values: expandedValues,
+  });
+}
+
 function resolveVariableExpand(variables: Variable[]): Map<string, Variable> {
   const variableMap = new Map<string, Variable>();
   for (const variable of variables) {
-    const { name, values } = variable;
-    if (variableMap.has(name)) {
-      throw new Error(`Duplicate variable name: ${name}`);
+    registerVariable(variableMap, variable);
+  }
+  return variableMap;
+}
+
+function expandSingleTransition(
+  variableMap: Map<string, Variable>,
+  transition: Transition,
+): Transition[] {
+  const usedVariableNames = new Set(
+    transition.condition.flatMap((part) => /^[0-9]+$/.test(part) ? [] : [part]),
+  );
+
+  if (!/^[0-9]+$/.test(transition.to)) {
+    if (!variableMap.has(transition.to)) {
+      throw new Error(`Variable not found: ${transition.to}`);
+    }
+    if (!usedVariableNames.has(transition.to)) {
+      throw new Error(
+        `Output variable '${transition.to}' is not bound in transition condition`,
+      );
+    }
+  }
+
+  const transitionParts = transition.condition.concat([transition.to]);
+  let temp = [transitionParts];
+  for (const variableName of usedVariableNames) {
+    const variable = variableMap.get(variableName);
+    if (variable === undefined) {
+      throw new Error(`Variable not found: ${variableName}`);
     }
 
-    const expandedValues: string[] = values.flatMap((value) => {
-      if (/^[0-9]+$/.test(value)) {
-        return value;
-      } else {
-        const resolvedValues = variableMap.get(value);
-        if (resolvedValues === undefined) {
-          throw new Error(`Variable not found: ${value}`);
-        }
-        return resolvedValues.values;
-      }
-    });
-
-    variableMap.set(name, {
-      name,
-      values: expandedValues,
+    temp = temp.flatMap((part) => {
+      return variable.values.map((value) => {
+        return part.map((p) => p === variableName ? value : p);
+      });
     });
   }
 
-  return variableMap;
+  return temp.map((parts) => {
+    const condition = parts.slice(0, -1);
+    const to = parts[parts.length - 1]!;
+    return { condition, to };
+  });
+}
+
+function nextPermutation(arr: number[]): boolean {
+  if (arr.length < 2) {
+    return false;
+  }
+  let i = arr.length - 1;
+  while (i > 0 && arr[i - 1]! >= arr[i]!) {
+    i--;
+  }
+  if (i === 0) {
+    return false;
+  }
+  let j = arr.length - 1;
+  while (arr[j]! <= arr[i - 1]!) {
+    j--;
+  }
+  const tmp = arr[i - 1]!;
+  arr[i - 1] = arr[j]!;
+  arr[j] = tmp;
+  let l = i;
+  let r = arr.length - 1;
+  while (l < r) {
+    const t = arr[l]!;
+    arr[l] = arr[r]!;
+    arr[r] = t;
+    l++;
+    r--;
+  }
+  return true;
 }
 
 export function resolveVariableTransition(
@@ -145,35 +250,9 @@ export function resolveVariableTransition(
   transitions: Transition[],
 ): Transition[] {
   const variableMap = resolveVariableExpand(variables);
-
-  let result: Transition[] = [];
+  const result: Transition[] = [];
   for (const transition of transitions) {
-    const transitionParts = transition.condition.concat([transition.to]);
-
-    const usedVariableNames = new Set(
-      transitionParts.flatMap((part) => /^[0-9]+$/.test(part) ? [] : [part]),
-    );
-
-    let temp = [transitionParts];
-    for (const variableName of usedVariableNames) {
-      const variable = variableMap.get(variableName);
-      if (variable === undefined) {
-        throw new Error(`Variable not found: ${variableName}`);
-      }
-
-      temp = temp.flatMap((part) => {
-        return variable.values.map((value) => {
-          return part.map((p) => p === variableName ? value : p);
-        });
-      });
-    }
-
-    result = result.concat(temp.map((parts) => {
-      const condition = parts.slice(0, -1);
-      const to = parts[parts.length - 1]!;
-      return { condition, to };
-    }));
+    result.push(...expandSingleTransition(variableMap, transition));
   }
-
   return result;
 }

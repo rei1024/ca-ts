@@ -15,7 +15,16 @@ export function parseRuleTableLine(
   }
 
   if (line.startsWith("n_states:")) {
-    const numberOfStates = parseInt(line.slice(9).trim(), 10);
+    const numStr = line.slice(9).trim();
+    if (!/^\d+$/.test(numStr)) {
+      throw new Error(`Invalid n_states line: ${line}`);
+    }
+    const numberOfStates = Number(numStr);
+    if (numberOfStates < 2 || numberOfStates > 256) {
+      throw new Error(
+        `n_states must be between 2 and 256, got ${numberOfStates}`,
+      );
+    }
     return { type: "n_states", numberOfStates };
   }
 
@@ -32,10 +41,10 @@ export function parseRuleTableLine(
     return { type: "symmetries", symmetries };
   }
 
-  if (line.startsWith("var ")) {
+  if (/^var\s/.test(line)) {
     const [lineWithoutComment, lineComment] = splitComment(line);
 
-    const variablePart = lineWithoutComment.slice(4).trim();
+    const variablePart = lineWithoutComment.slice(3).trim();
     const [name, valuesString] = variablePart.split("=").map((s) => s.trim());
     if (!name || !valuesString) {
       throw new Error(`Invalid variable line: ${line}`);

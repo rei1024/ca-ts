@@ -29,37 +29,56 @@ export function parseApgcode(identifier: string): Apgcode {
   }
 
   if (identifier.startsWith("xs")) {
-    identifier = identifier.slice("xs".length);
-    const [pop] = identifier.split("_", 1);
+    const bodyWithPop = identifier.slice("xs".length);
+    const underscoreIdx = bodyWithPop.indexOf("_");
+    if (underscoreIdx === -1) {
+      throw new ApgcodeParseError("Parse error");
+    }
+    const pop = bodyWithPop.slice(0, underscoreIdx);
+    const rest = bodyWithPop.slice(underscoreIdx + 1);
 
-    if (pop === undefined || pop.length === 0 || !/^[0-9+]$/.test(pop)) {
+    if (pop.length === 0 || !/^[0-9]+$/.test(pop) || rest.length === 0) {
       throw new ApgcodeParseError("Parse error");
     }
 
-    const rest = identifier.slice(pop.length + 1); // +1 for _
+    const population = Number(pop);
     const pattern = parseExtendedWechslerFormat(rest);
+    if (pattern.length !== population) {
+      throw new ApgcodeParseError("Population mismatch");
+    }
 
     return {
       type: "still-life",
-      population: Number(pop),
+      population,
       cells: pattern,
     };
   } else if (identifier.startsWith("xp") || identifier.startsWith("xq")) {
-    identifier = identifier.slice("xp".length);
-    const [period] = identifier.split("_", 1);
+    const isOscillator = identifier.startsWith("xp");
+    const bodyWithPeriod = identifier.slice(2);
+    const underscoreIdx = bodyWithPeriod.indexOf("_");
+    if (underscoreIdx === -1) {
+      throw new ApgcodeParseError("Parse error");
+    }
+    const periodStr = bodyWithPeriod.slice(0, underscoreIdx);
+    const rest = bodyWithPeriod.slice(underscoreIdx + 1);
 
     if (
-      period === undefined || period.length === 0 || !/^[0-9+]$/.test(period)
+      periodStr.length === 0 || !/^[0-9]+$/.test(periodStr) ||
+      rest.length === 0
     ) {
       throw new ApgcodeParseError("Parse error");
     }
 
-    const rest = identifier.slice(period.length + 1); // +1 for _
+    const period = Number(periodStr);
+    if (period === 0) {
+      throw new ApgcodeParseError("Period must be positive");
+    }
+
     const pattern = parseExtendedWechslerFormat(rest);
 
     return {
-      type: identifier.startsWith("xp") ? "oscillator" : "spaceship",
-      period: Number(period),
+      type: isOscillator ? "oscillator" : "spaceship",
+      period,
       cells: pattern,
     };
   } else if (identifier.startsWith("yl")) {
@@ -78,16 +97,19 @@ export function parseApgcode(identifier: string): Apgcode {
         throw new ApgcodeParseError("Parse Error");
       })(),
     };
-  } else if (identifier.startsWith("methuselah")) {
-    throw new ApgcodeParseError("unsupported");
-  } else if (identifier.startsWith("messless")) {
-    throw new ApgcodeParseError("unsupported");
-  } else if (identifier.startsWith("megasized")) {
-    throw new ApgcodeParseError("unsupported");
-  } else if (identifier.startsWith("ov")) {
-    throw new ApgcodeParseError("unsupported");
-  } else if (identifier.startsWith("zz") || identifier === "PATHOLOGICAL") {
-    throw new ApgcodeParseError("unsupported");
+  } else {
+    for (
+      const unsupported of ["methuselah", "messless", "megasized", "ov", "zz"]
+    ) {
+      if (
+        identifier === unsupported || identifier.startsWith(unsupported + "_")
+      ) {
+        throw new ApgcodeParseError("unsupported");
+      }
+    }
+    if (identifier === "PATHOLOGICAL") {
+      throw new ApgcodeParseError("unsupported");
+    }
   }
 
   throw new ApgcodeParseError("Parse error");

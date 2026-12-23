@@ -293,3 +293,10 @@ Deno.test("parseGridParameter single value for size", () => {
     topology: { type: "K", twisted: "horizontal", shift: null },
   });
 });
+
+Deno.test("parseGridParameter zero shift normalization", () => {
+  assertEquals(parseGridParameter("T30+0,20"), parseGridParameter("T30,20"));
+  assertEquals(parseGridParameter("T30,20-0"), parseGridParameter("T30,20"));
+  assertEquals(parseGridParameter("K30*+0,20"), parseGridParameter("K30*,20"));
+  assertEquals(parseGridParameter("K31*+0,20"), parseGridParameter("K31*,20"));
+});

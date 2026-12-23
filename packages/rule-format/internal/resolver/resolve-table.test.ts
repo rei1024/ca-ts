@@ -81,4 +81,52 @@ Deno.test("resolveVariable error", () => {
       to: "2",
     }]);
   });
+
+  // Output-only unbound variable must be rejected
+  assertThrows(() => {
+    resolveVariableTransition([{ name: "a", values: ["1", "2"] }], [{
+      condition: ["0", "0", "0", "0", "0"],
+      to: "a",
+    }]);
+  });
+});
+
+Deno.test("resolveTable permute, n_states bounds, var order, and whitespace", () => {
+  const permuteSrc = `@RULE PermuteVN
+@TABLE
+n_states:2
+neighborhood:vonNeumann
+symmetries:permute
+var\ta={1}
+0,a,a,0,0,1
+@NAMES
+0\tdead
+1   alive
+`;
+  const rf = parseRuleFormat(permuteSrc);
+  assertEquals(rf.names?.stateNames, ["dead", "alive"]);
+  const map = resolveTable(rf.table?.lines ?? []);
+  assertEquals(map.size, 6);
+
+  // n_states: 256 allowed; 0, 1, 257 rejected
+  const max256 = parseRuleFormat(
+    "@RULE Max256\n@TABLE\nn_states:256\nneighborhood:vonNeumann\nsymmetries:none\n255,0,0,0,0,1\n",
+  );
+  assertEquals(resolveTable(max256.table?.lines ?? []).size, 1);
+
+  for (const bad of ["0", "1", "257", "abc"]) {
+    assertThrows(() => {
+      parseRuleFormat(
+        `@RULE Bad\n@TABLE\nn_states:${bad}\nneighborhood:vonNeumann\nsymmetries:none\n`,
+      );
+    });
+  }
+
+  // Variable declared after transition must be rejected
+  const lateVar = parseRuleFormat(
+    "@RULE LateVar\n@TABLE\nn_states:3\nneighborhood:vonNeumann\nsymmetries:none\n0,a,0,0,0,1\nvar a={1,2}\n",
+  );
+  assertThrows(() => {
+    resolveTable(lateVar.table?.lines ?? []);
+  });
 });

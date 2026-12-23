@@ -50,64 +50,45 @@ export function stringifyExtendedWechslerFormat(
   validate(cells);
 
   if (cells.length === 0) {
-    throw new Error("empty pattern");
+    return "0";
   }
 
   const normalizedCells = cellsOffsetZero(cells);
 
-  if (normalizedCells.length === 0) {
-    return "";
+  const stripMap = new Map<number, Map<number, number>>();
+  for (const cell of normalizedCells) {
+    const stripIdx = Math.floor(cell.y / 5);
+    const bit = 1 << (cell.y % 5);
+    let cols = stripMap.get(stripIdx);
+    if (cols === undefined) {
+      cols = new Map();
+      stripMap.set(stripIdx, cols);
+    }
+    cols.set(cell.x, (cols.get(cell.x) ?? 0) | bit);
   }
 
-  const maxY = normalizedCells.reduce((max, cell) => Math.max(max, cell.y), 0);
-  const numStrips = Math.floor(maxY / 5) + 1;
-  const strips: string[] = [];
+  const stripIndices = Array.from(stripMap.keys()).sort((a, b) => a - b);
+  let out = "";
+  let prevStrip: number | undefined = undefined;
 
-  for (let i = 0; i < numStrips; i++) {
-    const stripCells = normalizedCells.filter(
-      (cell) => Math.floor(cell.y / 5) === i,
-    );
-
-    if (stripCells.length === 0) {
-      strips.push("");
-      continue;
+  for (const stripIdx of stripIndices) {
+    if (prevStrip !== undefined) {
+      out += "z".repeat(stripIdx - prevStrip);
     }
+    prevStrip = stripIdx;
 
-    const maxX = stripCells.reduce((max, cell) => Math.max(max, cell.x), 0);
-    const columnValues: number[] = new Array(maxX + 1).fill(0);
-
-    for (const cell of stripCells) {
-      const bit = 1 << (cell.y % 5);
-      columnValues[cell.x]! |= bit;
+    const cols = stripMap.get(stripIdx)!;
+    const xs = Array.from(cols.keys()).sort((a, b) => a - b);
+    let nextX = 0;
+    for (const x of xs) {
+      const value = cols.get(x)!;
+      out += numToCharForY(x - nextX);
+      out += numToChar(value);
+      nextX = x + 1;
     }
-
-    let lastNonZero = columnValues.length - 1;
-    while (lastNonZero >= 0 && columnValues[lastNonZero] === 0) {
-      lastNonZero--;
-    }
-    if (lastNonZero < 0) {
-      strips.push("");
-      continue;
-    }
-    const trimmedColumnValues = columnValues.slice(0, lastNonZero + 1);
-
-    let stripStr = "";
-    let zeroCount = 0;
-
-    for (const value of trimmedColumnValues) {
-      if (value === 0) {
-        zeroCount++;
-      } else {
-        stripStr += numToCharForY(zeroCount);
-        zeroCount = 0;
-        stripStr += numToChar(value);
-      }
-    }
-
-    strips.push(stripStr);
   }
 
-  return strips.join("z").replace(/z*$/, "");
+  return out;
 }
 
 function validate(cells: readonly { x: number; y: number }[]) {
